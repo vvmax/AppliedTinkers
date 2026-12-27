@@ -17,7 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
-            8.0.504+8
+            8
             25
       - name: Fetch and verify the three mods
         run: bash tools/dependencies.sh
