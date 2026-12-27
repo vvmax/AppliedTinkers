@@ -1,0 +1,86 @@
+plugins {
+    id 'java'
+    id 'com.gtnewhorizons.retrofuturagradle' version '2.0.6'
+}
+group = 'dev.sigmarix'
+version = '0.1.0'
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(8) }
+    withSourcesJar()
+}
+minecraft {
+    mcVersion = '1.7.10'
+    username = 'Developer'
+}
+repositories { mavenCentral() }
+dependencies {
+    implementation rfg.deobf(files('libs/Mantle-1.7.10-0.3.2b.jar', 'libs/TConstruct-1.7.10-1.8.8.jar', 'libs/appliedenergistics2-rv3-beta-6.jar'))
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.processResources {
+    inputs.property 'version', project.version
+    filesMatching('mcmod.info') { expand(version: project.version) }
+}
+
+sourceSets {
+    checks {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+tasks.register('checksJar', Jar) {
+    dependsOn tasks.checksClasses
+    from sourceSets.checks.output
+    if (!providers.gradleProperty('preview').isPresent()) exclude '**/Preview*.class'
+    archiveClassifier = providers.gradleProperty('preview').isPresent() ? 'preview' : 'checks'
+    destinationDirectory = layout.buildDirectory.dir('checks')
+}
+tasks.register('integrationCheck', JavaExec) {
+    dependsOn tasks.checksJar, tasks.jar, tasks.packageMcLauncher, tasks.packagePatchedMc
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+    classpath = tasks.runServer.classpath + files(tasks.checksJar)
+    mainClass = 'GradleStartServer'
+    workingDir = layout.buildDirectory.dir('checks-server').get().asFile
+    systemProperty 'gradlestart.serverTweaker', 'dev.sigmarix.tweak.CheckTweaker'
+    maxHeapSize = '1g'
+    doFirst {
+        workingDir.mkdirs()
+        new File(workingDir, 'passed.txt').delete()
+    }
+    doLast {
+        if (!new File(workingDir, 'passed.txt').isFile()) throw new GradleException('Server checks failed')
+    }
+}
+if (providers.gradleProperty('preview').isPresent()) {
+    tasks.runClient {
+        dependsOn tasks.checksJar
+        classpath += files(tasks.checksJar)
+        workingDir = layout.buildDirectory.dir('checks-client').get().asFile
+        environment 'LIBGL_ALWAYS_SOFTWARE', '1'
+        doFirst {
+            workingDir.mkdirs()
+            new File(workingDir, 'options.txt').text = 'lang:ru_RU\nguiScale:2\nmusic:0.0\nsound:0.0\npauseOnLostFocus:false\n'
+        }
+        extraArgs.addAll('--width', '1200', '--height', '850')
+    }
+}
+
+sourceSets {
+    textures {
+        java.srcDir('tools')
+        java.include('Textures.java')
+    }
+}
+def generatedArt = layout.buildDirectory.dir('generated/foundry-art')
+tasks.register('generateFoundryTextures', JavaExec) {
+    dependsOn tasks.texturesClasses
+    classpath = sourceSets.textures.runtimeClasspath
+    mainClass = 'Textures'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+    args generatedArt.get().dir('assets/appliedtinkers/textures/blocks').asFile.absolutePath
+    outputs.dir(generatedArt)
+}
+tasks.processResources {
+    dependsOn tasks.generateFoundryTextures
+    from(generatedArt)
+}
