@@ -1,0 +1,73 @@
+name: Applied Tinkers 0.1.0
+on:
+  push:
+    branches: [feature/me-foundry, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8.0.504+8
+            25
+      - name: Fetch and verify the three mods
+        run: bash tools/dependencies.sh
+      - name: Build and verify all 40 integration checks
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=3 "-Porg.gradle.java.installations.paths=$JAVA_HOME_8_X64" integrationCheck build | tee build.log
+          grep -F 'COMPLETED 40 checks' build.log
+        shell: bash
+      - name: Compare release binary and prepare sources
+        shell: bash
+        run: |
+          mkdir dist
+          jar=applied-tinkers-1.7.10-0.1.0.jar
+          cp "build/libs/$jar" dist/
+          git archive --format=zip --prefix=AppliedTinkers/ -o dist/AppliedTinkers-0.1.0-source.zip HEAD
+          cd dist
+          sha256sum "$jar" *.zip | tee SHA256SUMS
+          echo "00e1724582e7618a2bd3cd8f94a3425de05709bbdcd59e84a4f1f1a1d413d586  $jar" | sha256sum --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-files
+          path: dist/
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'vvmax/AppliedTinkers'
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-files
+      - name: Publish v0.1.0 and verify uploaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          sha256sum -c SHA256SUMS
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            echo "Release already exists. Leaving it unchanged."
+            exit 0
+          fi
+          gh release create v0.1.0 --draft --target "$GITHUB_SHA" --title "Applied Tinkers 0.1.0 • Minecraft 1.7.10" --notes "МЭ-литейная для Sigmarix. Автокрафт слитков, сплавов, блоков, деталей и инструментов по шаблонам обработки AE2. Девять шаблонов, три формы и ускорение до ×8.
+
+          Установите один и тот же JAR на клиент и сервер. Требуются Forge 10.13.4.1614, Java 8, AE2 rv3-beta-6, Tinkers’ Construct 1.8.8 и Mantle 0.3.2b.
+
+          Пройдены 40 проверок Forge. Полный модпак и выделенный сервер Crucible не проверялись." *.jar *.zip SHA256SUMS
+          gh release download v0.1.0 --dir downloaded
+          (cd downloaded && sha256sum -c ../SHA256SUMS && cmp SHA256SUMS ../SHA256SUMS)
+          gh release edit v0.1.0 --draft=false --latest
+          gh release view v0.1.0 --json url,assets,tagName,isDraft

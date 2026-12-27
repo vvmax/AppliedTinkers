@@ -1,0 +1,15 @@
+tile.appliedtinkers.foundry.name=ME Foundry
+at.patterns=Processing patterns
+at.molds=Casts
+at.speed=Speed
+at.offline=No network or channel
+at.empty=Insert a processing pattern
+at.invalid=Check cast and recipe
+at.ready=Ready for orders
+at.paused=Redstone pause
+at.low_power=Insufficient ME power
+at.casting=Casting
+at.assembling=Tool assembly
+at.full=Free space in ME storage
+at.help=Casts on the left, acceleration cards on the right.
+at.tip=Red mark — check cast, quantities and output.
